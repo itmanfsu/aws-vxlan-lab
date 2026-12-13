@@ -55,9 +55,10 @@ be committed.
 
 ## Buildkite (repository validation only; external integration not verified)
 
-The configured agent queue must provide Python 3, `make`, and Terraform, plus
-network access to the Python package index and Terraform provider registry.
-The pipeline does not require Docker access or AWS credentials.
+The configured Windows agent must provide Windows PowerShell, WSL with the
+`Ubuntu-24.04` distribution and Python 3, and Terraform on `PATH`, plus network
+access to the Python package index and Terraform provider registry. The
+repository scripts do not require GNU Make, Docker access, or AWS credentials.
 
 | Setting | Required? | Placeholder | Obtain/configure it | Sensitive / commit-safe | Consumer |
 |---|---|---|---|---|---|
@@ -67,9 +68,10 @@ The pipeline does not require Docker access or AWS credentials.
 | Deployment queue | Trusted deployment | `<trusted-deploy-queue>` | Configure outside repository YAML | No / environment-specific | Protected deployment jobs |
 | OIDC issuer/audience/claims | Trusted AWS federation | Verify against current Buildkite docs | Buildkite/AWS administrators | Configuration, not a bearer secret; don't invent claims | STS trust policy |
 
-The committed pipeline runs Python tests, renders the local config, and formats
-and validates Terraform without an AWS plan or apply. It does not configure a
-Buildkite service or create a remote pipeline. Do not configure an external PR
+The committed pipeline invokes PowerShell validation scripts, runs Python
+tests, renders the local config, and formats and validates Terraform without
+an AWS plan or apply. It does not configure a Buildkite service or create a
+remote pipeline. Do not configure an external PR
 to run on a privileged queue. Verify repository visibility, PR approval
 requirements, agent isolation, pipeline upload permissions, artifact access,
 and Buildkite log visibility before enabling trusted deployment.
