@@ -55,10 +55,12 @@ be committed.
 
 ## Buildkite (repository validation only; external integration not verified)
 
-The configured Windows agent must provide Windows PowerShell, WSL with the
-`Ubuntu-24.04` distribution and Python 3, and Terraform on `PATH`, plus network
-access to the Python package index and Terraform provider registry. The
-repository scripts do not require GNU Make, Docker access, or AWS credentials.
+The configured agent must provide Bash and Python 3 or, on Windows, Windows
+PowerShell with WSL and the `Ubuntu-24.04` distribution. Terraform must be on
+`PATH` for Linux agents and available to PowerShell on Windows agents. Agents
+need network access to the Python package index and Terraform provider
+registry. The repository scripts do not require GNU Make, Docker access, or
+AWS credentials.
 
 | Setting | Required? | Placeholder | Obtain/configure it | Sensitive / commit-safe | Consumer |
 |---|---|---|---|---|---|
@@ -68,10 +70,10 @@ repository scripts do not require GNU Make, Docker access, or AWS credentials.
 | Deployment queue | Trusted deployment | `<trusted-deploy-queue>` | Configure outside repository YAML | No / environment-specific | Protected deployment jobs |
 | OIDC issuer/audience/claims | Trusted AWS federation | Verify against current Buildkite docs | Buildkite/AWS administrators | Configuration, not a bearer secret; don't invent claims | STS trust policy |
 
-The committed pipeline invokes PowerShell validation scripts, runs Python
-tests, renders the local config, and formats and validates Terraform without
-an AWS plan or apply. It does not configure a Buildkite service or create a
-remote pipeline. Do not configure an external PR
+The committed pipeline invokes Bash launchers that run directly on Linux or
+delegate to PowerShell on Windows. It runs Python tests, renders the local
+config, and formats and validates Terraform without an AWS plan or apply. It
+does not configure a Buildkite service or create a remote pipeline. Do not configure an external PR
 to run on a privileged queue. Verify repository visibility, PR approval
 requirements, agent isolation, pipeline upload permissions, artifact access,
 and Buildkite log visibility before enabling trusted deployment.

@@ -1,6 +1,6 @@
 steps:
   - label: ":python: Network validation and tests"
-    command: "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .buildkite/scripts/validate-python.ps1"
+    command: "bash .buildkite/scripts/validate-python.sh"
 
   - label: ":terraform: Format and validate"
-    command: "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File .buildkite/scripts/terraform-check.ps1"
+    command: "bash .buildkite/scripts/terraform-check.sh"
