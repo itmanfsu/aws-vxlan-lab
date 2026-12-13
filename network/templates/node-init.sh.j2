@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+ip link set lo up
+{% for command in commands %}
+{{ command }}
+{% endfor %}

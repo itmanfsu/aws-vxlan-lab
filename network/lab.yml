@@ -1,0 +1,142 @@
+schema_version: 1
+fabric:
+  name: vxlan
+  asn: 65000
+  ospf_area: "0.0.0.0"
+  underlay_mtu: 9000
+  overlay_mtu: 8950
+  anycast_gateway_mac: "02:00:00:00:00:01"
+  devices:
+    SPINE-1:
+      role: spine
+      router_id: 10.255.0.1/32
+    SPINE-2:
+      role: spine
+      router_id: 10.255.0.2/32
+    LEAF-1:
+      role: leaf
+      router_id: 10.255.0.11/32
+      vtep: 10.255.1.11/32
+    LEAF-2:
+      role: leaf
+      router_id: 10.255.0.12/32
+      vtep: 10.255.1.12/32
+    BORDER-1:
+      role: border
+      router_id: 10.255.0.13/32
+      vtep: 10.255.1.13/32
+    FIREWALL-1:
+      role: firewall
+      asn: 65100
+    EXTERNAL-HOST:
+      role: endpoint
+    HOST-1:
+      role: endpoint
+    HOST-2:
+      role: endpoint
+    HOST-3:
+      role: endpoint
+    HOST-4:
+      role: endpoint
+  fabric_links:
+    - spine: SPINE-1
+      spine_interface: eth1
+      spine_address: 10.0.0.0/31
+      leaf: LEAF-1
+      leaf_interface: eth1
+      leaf_address: 10.0.0.1/31
+    - spine: SPINE-1
+      spine_interface: eth2
+      spine_address: 10.0.0.2/31
+      leaf: LEAF-2
+      leaf_interface: eth1
+      leaf_address: 10.0.0.3/31
+    - spine: SPINE-2
+      spine_interface: eth1
+      spine_address: 10.0.0.4/31
+      leaf: LEAF-1
+      leaf_interface: eth2
+      leaf_address: 10.0.0.5/31
+    - spine: SPINE-2
+      spine_interface: eth2
+      spine_address: 10.0.0.6/31
+      leaf: LEAF-2
+      leaf_interface: eth2
+      leaf_address: 10.0.0.7/31
+    - spine: SPINE-1
+      spine_interface: eth3
+      spine_address: 10.0.0.8/31
+      leaf: BORDER-1
+      leaf_interface: eth1
+      leaf_address: 10.0.0.9/31
+    - spine: SPINE-2
+      spine_interface: eth3
+      spine_address: 10.0.0.10/31
+      leaf: BORDER-1
+      leaf_interface: eth2
+      leaf_address: 10.0.0.11/31
+  tenants:
+    PROD:
+      l3_vni: 50000
+      route_target: 65000:50000
+      vlans:
+        10:
+          l2_vni: 100
+          subnet: 192.168.10.0/24
+          gateway: 192.168.10.1
+          route_target: 65000:100
+        20:
+          l2_vni: 200
+          subnet: 192.168.20.0/24
+          gateway: 192.168.20.1
+          route_target: 65000:200
+    DEV:
+      l3_vni: 50001
+      route_target: 65000:50001
+      vlans:
+        30:
+          l2_vni: 300
+          subnet: 192.168.30.0/24
+          gateway: 192.168.30.1
+          route_target: 65000:300
+  endpoints:
+    HOST-1:
+      leaf: LEAF-1
+      interface: eth3
+      vlan: 10
+      tenant: PROD
+      address: 192.168.10.10/24
+    HOST-2:
+      leaf: LEAF-2
+      interface: eth3
+      vlan: 10
+      tenant: PROD
+      address: 192.168.10.20/24
+    HOST-3:
+      leaf: LEAF-2
+      interface: eth4
+      vlan: 20
+      tenant: PROD
+      address: 192.168.20.30/24
+    HOST-4:
+      leaf: LEAF-1
+      interface: eth4
+      vlan: 30
+      tenant: DEV
+      address: 192.168.30.40/24
+  border:
+    interface: eth3
+    firewall_address: 172.16.0.0/31
+    firewall:
+      interface: eth1
+      address: 172.16.0.1/31
+      external_interface: eth2
+      external_address: 172.20.100.1/24
+      external_route_target: 65000:50000
+    external_host:
+      interface: eth1
+      address: 172.20.100.10/24
+      gateway: 172.20.100.1
+      routes:
+        - 192.168.10.0/24
+        - 192.168.20.0/24

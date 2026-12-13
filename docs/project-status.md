@@ -1,0 +1,88 @@
+# Project status
+
+Last updated: 2026-12-13
+
+## Completed
+
+- Created the public GitHub repository and cloned it locally. All project
+  changes remain uncommitted and have not been pushed.
+- Added the initial architecture, security baseline, addressing plan,
+  configuration, testing, and contribution documentation.
+- Added the network-data validator, deterministic Containerlab/FRR renderer,
+  pinned endpoint and firewall image recipes, Make targets, and offline tests.
+- Installed a native Docker Engine and Containerlab in Ubuntu 24.04 WSL. This
+  keeps Containerlab and Docker on the same Linux host, with shared container
+  network namespace access. Windows Docker Desktop remains separate and
+  unchanged.
+- Deployed the local topology. OSPF and EVPN sessions are established, and the
+  cleanly deployed lab passes same-subnet forwarding, PROD inter-subnet
+  forwarding, PROD-to-external forwarding, and DEV isolation.
+- Reproduced the cold endpoint-learning issue with an ARP capture: an endpoint
+  on another leaf replies to the distributed anycast gateway, whose duplicate
+  MAC/IP on the receiving leaf consumes that ARP reply. The remote leaf must
+  first learn and advertise the endpoint's Type 2 MAC/IP route.
+- Updated generated startup configuration to bind L3 VNIs after Linux VRFs and
+  bridges exist, and to have each endpoint make a bounded gateway probe during
+  initialization. Added a live acceptance validator for OSPF, EVPN, VNIs,
+  forwarding, and tenant isolation.
+- Offline validation after these changes: 17 tests pass, network data
+  validates, and rendering succeeds. The new acceptance validator also passes
+  after a clean destroy/redeploy, without manual runtime correction.
+- The clean deployment reports both PROD/DEV L3 VNIs Up and advertises endpoint
+  Type 2 MAC/IP routes from startup. `make lab-deploy` completes the deployment
+  and runs `make lab-validate` automatically.
+- Added a Buildkite repository pipeline that runs credentialless Python and
+  Terraform validation only. It does not create/register a remote Buildkite
+  pipeline or deploy to AWS.
+- Added Terraform for one Ubuntu EC2 host with SSM-only management, no inbound
+  security-group rules, restricted egress, IMDSv2, and encrypted gp3 storage.
+  Terraform initialization and validation pass; no AWS plan or apply was run.
+
+## Not yet verified or implemented
+
+- Push to GitHub, remote Buildkite integration, Ansible host bootstrap, and AWS
+  deployment. No AWS resources have been created and no remote Buildkite
+  pipeline has been modified.
+- Spine/link failover, endpoint mobility, large-packet behavior, and packet
+  capture acceptance.
+
+## Environment and validation
+
+| Check | Result |
+|---|---|
+| Repository | Public `itmanfsu/aws-vxlan-lab`; initial content exists only in the local worktree |
+| Ubuntu WSL | Ubuntu 24.04 with systemd and native Docker Engine 29.1.3 |
+| Containerlab | 0.83.0, using the Ubuntu-native Docker daemon |
+| Docker Desktop | Linux engine remains available independently; unrelated workloads were not altered |
+| Offline tests | 17 passed |
+| Network data | Valid |
+| Configuration rendering | Passed |
+| OSPF and EVPN | Full OSPF adjacencies and Established EVPN peers on the active lab |
+| L2/L3 VNIs | Required VNIs are Up in the intended tenant VRFs after clean startup |
+| Forwarding/isolation | Gateway probes, EVPN Type 2/5 routes, same- and cross-subnet traffic, external access, and DEV isolation pass |
+| Clean deployment | `make lab-deploy`: completed from generated configuration; no manual correction |
+| Terraform | `fmt` and `validate` pass with backend disabled; no plan/apply |
+| Buildkite | Repository validation YAML added; remote integration not verified |
+| AWS | No resources created; user-data/Ansible host bootstrap and remote state remain future work |
+
+## Decisions and safety boundaries
+
+- Prove the network locally before applying AWS infrastructure.
+- Keep the AWS lab to one configurable EC2 instance; no billable resources
+  without explicit approval.
+- Keep Buildkite scope to repository configuration, and check for an existing
+  pipeline before any remote registration.
+- Separate any remote-state/bootstrap lifecycle from the lab lifecycle.
+- Treat public-repository CI as untrusted unless trusted Buildkite controls
+  outside repository YAML are verified.
+- The Linux firewall simulation is educational and is not an NGFW.
+
+## Next steps
+
+1. Exercise failover, endpoint mobility, large packets, and VXLAN captures.
+2. Add Ansible host bootstrap and review Terraform networking, state, and
+   estimated cost inputs; do not apply billable infrastructure without
+   separate approval.
+3. Review the local changes and then push them to the existing GitHub
+   repository when ready. Buildkite remote registration remains an
+   administrator action after checking for an existing pipeline.

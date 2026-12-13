@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible lab or documentation issue
+body:
+  - type: markdown
+    attributes:
+      value: Do not include credentials, account IDs, private addresses, state, plans, or unsanitized logs/captures.
+  - type: input
+    id: version
+    attributes:
+      label: Project revision
+      description: Git commit or release and relevant tool versions.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+      description: Include a minimal, sanitized reproduction.
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: Validation performed
+      description: Commands, environment, and sanitized output.
+    validations:
+      required: true

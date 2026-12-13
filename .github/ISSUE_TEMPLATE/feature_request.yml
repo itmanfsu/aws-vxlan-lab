@@ -1,0 +1,24 @@
+name: Feature request
+description: Propose a focused improvement to the lab
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and learning goal
+      description: What is missing and who benefits?
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Proposed approach
+      description: Describe alternatives and any security, cost, or disruption impact.
+    validations:
+      required: true
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety review
+      options:
+        - label: This proposal does not include credentials or sensitive infrastructure details.
+          required: true

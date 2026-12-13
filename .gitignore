@@ -1,0 +1,51 @@
+# Terraform state, plans, and local providers
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfplan.*
+*.tfvars
+*.tfvars.json
+*.auto.tfvars
+*.auto.tfvars.json
+!*.tfvars.example
+backend.hcl
+!backend.hcl.example
+crash.log
+crash.*.log
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+secrets/
+
+# Generated infrastructure and network state
+artifacts/
+captures/
+*.pcap
+*.pcapng
+ansible/inventory/generated/
+containerlab/configs/generated/
+
+# Python and Ansible
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.ansible/
+*.retry
+
+# Editor, operating system, and crash output
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*.log

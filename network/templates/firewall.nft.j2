@@ -1,0 +1,19 @@
+table inet lab {
+    chain input {
+        type filter hook input priority filter; policy drop;
+        iifname "lo" accept
+        ct state established,related accept
+        iifname "eth1" ip saddr {{ border.transit_network }} tcp dport 179 accept
+        iifname { "eth1", "eth2" } ip protocol icmp accept
+    }
+
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+        ct state established,related accept
+        iifname "eth1" oifname "eth2" ip saddr {
+{% for prefix in border.prod_prefixes %}
+            {{ prefix }}{% if not loop.last %},{% endif %}
+{% endfor %}
+        } ip daddr {{ border.external_network }} accept
+    }
+}

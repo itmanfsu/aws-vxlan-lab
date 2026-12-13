@@ -1,0 +1,90 @@
+frr defaults traditional
+hostname {{ node.name }}
+log stdout
+!
+{% for interface in node.fabric_interfaces %}
+interface {{ interface.name }}
+ ip ospf network point-to-point
+!
+{% endfor %}
+{% if node.router_id %}
+router ospf
+ ospf router-id {{ node.router_id }}
+ passive-interface default
+{% for interface in node.fabric_interfaces %}
+ no passive-interface {{ interface.name }}
+{% endfor %}
+{% for network in node.ospf_networks %}
+ network {{ network }} area {{ fabric.ospf_area }}
+{% endfor %}
+!
+router bgp {{ fabric.asn }}
+ bgp router-id {{ node.router_id }}
+ no bgp default ipv4-unicast
+{% for peer in node.peers %}
+ neighbor {{ peer.address }} remote-as {{ fabric.asn }}
+ neighbor {{ peer.address }} update-source lo
+{% endfor %}
+ address-family l2vpn evpn
+{% for peer in node.peers %}
+  neighbor {{ peer.address }} activate
+{% if peer.route_reflector_client %}
+  neighbor {{ peer.address }} route-reflector-client
+{% endif %}
+{% endfor %}
+{% if node.vtep %}
+  advertise-all-vni
+  advertise-svi-ip
+{% for vni in node.l2_vnis %}
+  vni {{ vni.id }}
+   rd {{ node.router_id }}:{{ vni.id }}
+   route-target both {{ vni.route_target }}
+   flooding head-end-replication
+  exit-vni
+{% endfor %}
+{% endif %}
+ exit-address-family
+!
+{% for tenant in node.tenants %}
+vrf {{ tenant.name }}
+exit-vrf
+!
+router bgp {{ fabric.asn }} vrf {{ tenant.name }}
+ no bgp default ipv4-unicast
+{% if tenant.firewall_peer is defined %}
+ neighbor {{ tenant.firewall_peer }} remote-as {{ tenant.firewall_peer_asn }}
+{% endif %}
+ address-family ipv4 unicast
+  redistribute connected route-map {{ tenant.name }}-CONNECTED
+{% if tenant.firewall_peer is defined %}
+  neighbor {{ tenant.firewall_peer }} activate
+  neighbor {{ tenant.firewall_peer }} route-map BORDER-IN in
+  neighbor {{ tenant.firewall_peer }} route-map BORDER-OUT out
+{% endif %}
+ exit-address-family
+ address-family l2vpn evpn
+  advertise ipv4 unicast
+ exit-address-family
+!
+{% endfor %}
+{% else %}
+router bgp {{ node.asn }}
+ bgp router-id {{ node.bgp_router_id }}
+ no bgp default ipv4-unicast
+ neighbor {{ node.border_peer }} remote-as {{ node.border_peer_asn }}
+ address-family ipv4 unicast
+  neighbor {{ node.border_peer }} activate
+  neighbor {{ node.border_peer }} route-map BORDER-IN in
+  neighbor {{ node.border_peer }} route-map BORDER-OUT out
+  network {{ node.external_network }}
+ exit-address-family
+!
+{% endif %}
+{% for prefix_list in node.prefix_lists %}
+ip prefix-list {{ prefix_list.name }} seq {{ loop.index * 10 }} permit {{ prefix_list.prefix }}
+{% endfor %}
+{% for route_map in node.route_maps %}
+route-map {{ route_map.name }} permit 10
+ match ip address prefix-list {{ route_map.prefix_list }}
+!
+{% endfor %}

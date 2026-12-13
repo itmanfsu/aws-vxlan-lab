@@ -1,0 +1,15 @@
+steps:
+  - label: ":python: Network validation and tests"
+    command: |
+      set -euo pipefail
+      python3 -m venv .venv
+      . .venv/bin/activate
+      python -m pip install -r requirements.txt
+      make validate-network
+      make test
+      make render
+
+  - label: ":terraform: Format and validate"
+    command: |
+      set -euo pipefail
+      make terraform-check
