@@ -14,7 +14,7 @@ steps:
       - "validate-python"
       - "validate-terraform"
     agents:
-      queue: "aws-lab"
+      queue: "default"
     concurrency: 1
     concurrency_group: "aws-vxlan-lab"
     if: |
@@ -40,7 +40,7 @@ steps:
     key: "aws-lab-apply"
     command: "bash .buildkite/scripts/aws-lab-lifecycle.sh apply"
     agents:
-      queue: "aws-lab"
+      queue: "default"
     concurrency: 1
     concurrency_group: "aws-vxlan-lab"
     depends_on:
@@ -55,7 +55,7 @@ steps:
     key: "aws-lab-start-stop"
     command: "bash .buildkite/scripts/aws-lab-lifecycle.sh control"
     agents:
-      queue: "aws-lab"
+      queue: "default"
     depends_on:
       - "aws-lab-approval"
       - "validate-python"

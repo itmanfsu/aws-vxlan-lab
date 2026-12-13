@@ -60,6 +60,11 @@ def test_buildkite_pipeline_validates_and_gates_aws_lifecycle():
     assert all(
         "build.pull_request.id == null" in step.get("if", "") for step in aws_steps
     )
+    assert all(
+        step["agents"]["queue"] == "default"
+        for step in aws_steps
+        if step.get("command")
+    )
     approval_step = next(step for step in aws_steps if step.get("block"))
     assert all(
         f'build.env("AWS_LAB_ACTION") == "{action}"' in approval_step["if"]

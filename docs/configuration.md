@@ -82,12 +82,12 @@ AWS credentials.
 | Terraform state bucket | AWS lifecycle | `<private-bucket>` | Create separately with versioning, encryption, and Block Public Access | Not a secret / do not commit environment-specific value | Terraform S3 backend |
 | AWS region | AWS lifecycle | `us-east-1` | Set in Buildkite variables; must match state bucket region | Not a secret / do not commit environment-specific value | Terraform and AWS CLI |
 | OIDC issuer/audience/claims | AWS federation | `https://agent.buildkite.com`, `sts.amazonaws.com` | Configure provider/trust with immutable organization and pipeline IDs and the main-branch step subject | Configuration, not a bearer secret | STS trust policy |
-| Agent queue | AWS lifecycle | `aws-lab` | Create as a trusted Buildkite queue, inaccessible to untrusted PRs | Environment-specific | AWS lifecycle steps |
+| Agent queue | AWS lifecycle | `default` | Existing queue selected for lifecycle jobs; verify agents are trusted and don't expose static AWS credentials | Environment-specific | AWS lifecycle steps |
 | `AWS_LAB_ACTION` | Per build | `deploy`, `start`, `stop`, `destroy` | Set on the Buildkite build for `main` | Not a secret | Conditional pipeline steps |
 
 The pipeline runs repository tests and Terraform validation first. On protected
 `main` builds only, it offers the AWS lifecycle steps using short-lived OIDC
-credentials and a dedicated trusted queue. Deploy/destroy plans are uploaded
+credentials and the configured queue. Deploy/destroy plans are uploaded
 as restricted build artifacts, reviewed, and applied only after a manual
 approval. The repository YAML is not itself a security boundary: configure the
 AWS trust policy, queue access, artifact/log visibility, pipeline upload

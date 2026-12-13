@@ -76,11 +76,14 @@ action:
    read-only AWS discovery permissions (for example AMI and resource
    descriptions). Validate the final policy with IAM policy simulation and a
    non-production account; do not substitute `AdministratorAccess`.
-5. Configure a dedicated trusted Buildkite agent queue named `aws-lab`. Restrict
-   who can run builds on it and access build logs/artifacts. Public-repository
-   pull requests and untrusted branches must never receive this queue or OIDC
-   role. Protect `main`, review pipeline changes, and restrict who can modify
-   pipeline settings and upload pipeline steps.
+5. The pipeline currently targets the existing Buildkite queue named
+   `default`. Confirm that this queue is trusted for AWS lifecycle jobs and
+   that its agents do not expose static AWS credentials to untrusted builds.
+   The IAM OIDC trust policy must restrict role assumption to this pipeline's
+   validated `main` lifecycle step keys. Protect `main`, review pipeline
+   changes, and restrict who can modify pipeline settings and upload pipeline
+   steps. A dedicated isolated deployment queue is preferable if `default` is
+   shared with untrusted builds.
 6. Configure these Buildkite pipeline environment variables: `AWS_DEPLOY_ROLE_ARN`
    (the IAM role ARN), `TF_STATE_BUCKET` (the bucket name), and `AWS_REGION`
    (the bucket and deployment region, such as `us-east-1`). Keep them in
