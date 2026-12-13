@@ -1,8 +1,9 @@
 # Configuration reference
 
 This page lists the configuration surfaces for the local lab and optional
-AWS/Buildkite workflows. Terraform provisions a single EC2 host but has not
-been applied; the Buildkite repository configuration runs validation only.
+AWS/Buildkite workflows. Terraform defines an isolated, on-demand EC2 lab but
+has not been applied; the Buildkite repository configuration runs validation
+only.
 Check [project status](project-status.md).
 
 Never put credentials into `.env.example`, Terraform examples, YAML variables,
@@ -20,20 +21,19 @@ corresponding secret-handling instructions.
 
 Local operation does not require AWS credentials or Buildkite secrets.
 
-## AWS host (Terraform implemented; apply not authorized)
+## AWS lab (Terraform implemented; no AWS resources created)
 
 | Setting | Required? | Placeholder | Obtain/configure it | Sensitive / commit-safe | Consumer |
 |---|---|---|---|---|---|
 | `aws_region` | Optional | `us-east-1` | Select a region; local AWS profile | No / example safe | Terraform variable |
 | `name` | Optional | `aws-vxlan-lab` | Choose deployment resource prefix | No / safe example | Terraform variable |
-| `vpc_id` | Required | `vpc-<id>` | Select an existing VPC | Account-specific / don't commit actual ID | Terraform input |
-| `subnet_id` | Required | `subnet-<id>` | Select a subnet in the VPC with outbound access | Account-specific / don't commit actual ID | Terraform input |
-| `instance_type` | Optional | `t4g.large` | Review region availability and current pricing; choose matching AMI architecture | No / safe example | Terraform input |
-| `ami_architecture` | Optional | `arm64` | Must match `instance_type`; `x86_64` is also supported | No / safe example | Ubuntu AMI selection |
-| `associate_public_ip_address` | Optional | `false` | Keep disabled for private subnets with NAT/SSM endpoints; public IPv4 is billable | No / safe example | EC2 network interface |
-| `root_volume_size` | Optional | `40` GiB | Keep within the validated 30–200 GiB range | No / safe example | Encrypted gp3 root volume |
-| `AWS_PROFILE` | Optional local auth | `<local-profile>` | Configure AWS CLI/SSO locally | May reveal workstation config / don't commit actual value | Local Terraform |
-| `TF_STATE_BUCKET` | Not configured | `<unique-state-bucket>` | Create through a separately reviewed bootstrap process before remote state | Account-specific / placeholder only | Future Terraform backend |
+| `vpc_cidr` | Optional | `10.64.0.0/16` | Choose a non-overlapping private range | No / safe example | Isolated lab VPC |
+| `subnet_cidr` | Optional | `10.64.1.0/24` | Choose a subnet within `vpc_cidr` | No / safe example | Public lab subnet |
+| `availability_zone` | Optional | `null` | Let AWS select, or set a region-specific AZ | No / safe example | Lab subnet |
+| `instance_type` | Optional | `t4g.large` | Full lab sizing; verify Free plan credits and region pricing | No / safe example | EC2 host |
+| `ami_architecture` | Optional | `arm64` | Must match `instance_type`; `x86_64` is also supported | No / safe example | Ubuntu AMI and SSM Agent package |
+| `root_volume_size` | Optional | `40` GiB | Full lab image storage; charged while retained | No / safe example | Encrypted gp3 root volume |
+| `lab_git_ref` | Optional | `main` | Use a reviewed branch, tag, or commit | No / safe example | First-boot repository checkout |
 | `AWS_PROFILE` | Optional local auth | `<local-profile>` | Configure AWS CLI/SSO locally | May reveal workstation config / don't commit actual value | Local Terraform |
 
 Sensitive Terraform values can still be stored in state or plan files even when
@@ -41,17 +41,26 @@ marked `sensitive`. The backend bootstrap, locking, encryption, access policy,
 and recovery procedure must be reviewed before remote state is used. Do not
 place credentials or private keys in Terraform inputs.
 
-The Terraform module requires an existing VPC and subnet, creates no network
-gateways, and creates a single Ubuntu EC2 host with encrypted gp3 storage,
-IMDSv2 enforcement, an SSM instance role, and no inbound security-group rules.
-Egress is limited to VPC DNS plus HTTP/HTTPS for Systems Manager and software or
-image registries. The selected subnet must provide outbound access; a public
-IPv4 address is disabled by default.
+Terraform creates a dedicated VPC, one public subnet, an internet gateway, a
+single Ubuntu EC2 host, encrypted gp3 storage, IMDSv2 enforcement, and an SSM
+instance role. The host has no inbound security-group rules and uses a
+temporary public IPv4 address for outbound-only Systems Manager and
+software/image downloads. No NAT Gateway or paid VPC endpoint is created.
+Compute, retained storage, public IPv4 allocation, and data transfer may
+consume eligible Free plan credits; these resources are not guaranteed free.
+The account owner must verify the active Free plan and remaining credits.
 
-`make terraform-check` formats and validates the module with backend
-initialization disabled. No Terraform plan/apply target or remote backend is
-configured. Local state, if created manually, must remain ignored and must not
-be committed.
+Use `make aws-lab-plan` to review only, `make aws-lab-up` with both documented
+acknowledgements to interactively apply, `make aws-lab-connect` for a Session
+Manager shell, and `make aws-lab-destroy` with its confirmation variable to
+remove Terraform-managed resources. `make aws-lab-stop` pauses compute but
+retains billable storage; destroy is the full teardown. The local Terraform
+state is required for cleanup, ignored by Git, and must never be committed.
+See the [AWS operations guide](aws-operations.md) for access and routing tests.
+
+`make terraform-check` formats and validates without an AWS plan or apply. The
+module has not been applied; AWS deployment remains an explicit operator
+action. Do not upgrade the AWS account to a paid plan to continue a lab run.
 
 ## Buildkite (repository validation only; external integration not verified)
 

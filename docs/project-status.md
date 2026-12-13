@@ -34,15 +34,20 @@ Last updated: 2026-12-13
 - Added a Buildkite repository pipeline that runs credentialless Python and
   Terraform validation only. It does not create/register a remote Buildkite
   pipeline or deploy to AWS.
-- Added Terraform for one Ubuntu EC2 host with SSM-only management, no inbound
-  security-group rules, restricted egress, IMDSv2, and encrypted gp3 storage.
-  Terraform initialization and validation pass; no AWS plan or apply was run.
+- Added Terraform for an isolated VPC and one Ubuntu EC2 host, with Docker and
+  Containerlab first-boot installation, SSM-only management, no inbound
+  security-group rules, IMDSv2, and encrypted gp3 storage. Added guarded Make
+  targets for plan, apply, Session Manager connection, stop/start, and full
+  destroy. These cloud operations have not been run.
+- Documented engineer access and routing tests through Session Manager. The
+  full lab defaults to t4g.large; this is not guaranteed to fit a free offer.
+  The operator selected eligible Free Plan credits only, with no paid-plan or
+  out-of-pocket use, and must verify current eligibility before applying.
 
 ## Not yet verified or implemented
 
-- Remote Buildkite integration, Ansible host bootstrap, and AWS deployment.
-  No AWS resources have been created and no remote Buildkite pipeline has been
-  modified.
+- Remote Buildkite integration and AWS deployment. No AWS resources have been
+  created and no remote Buildkite pipeline has been modified.
 - Spine/link failover, endpoint mobility, large-packet behavior, and packet
   capture acceptance.
 
@@ -61,15 +66,19 @@ Last updated: 2026-12-13
 | L2/L3 VNIs | Required VNIs are Up in the intended tenant VRFs after clean startup |
 | Forwarding/isolation | Gateway probes, EVPN Type 2/5 routes, same- and cross-subnet traffic, external access, and DEV isolation pass |
 | Clean deployment | `make lab-deploy`: completed from generated configuration; no manual correction |
-| Terraform | `fmt` and `validate` pass with backend disabled; no plan/apply |
+| Terraform | Isolated VPC/host and guarded lifecycle defined; fmt/validate pass; no plan/apply |
 | Buildkite | Repository validation YAML added; remote integration not verified |
-| AWS | No resources created; user-data/Ansible host bootstrap and remote state remain future work |
+| AWS | No resources created; Free Plan/credits eligibility not verified; no remote state |
 
 ## Decisions and safety boundaries
 
 - Prove the network locally before applying AWS infrastructure.
-- Keep the AWS lab to one configurable EC2 instance; no billable resources
-  without explicit approval.
+- Keep the AWS lab to one configurable EC2 instance in a disposable isolated
+  VPC. Account must remain on AWS Free Plan; consume eligible credits only and
+  do not upgrade to Paid plan to continue.
+- Stop the instance to pause compute; destroy the Terraform-managed lab to
+  remove the retained disk and network resources. Make-target acknowledgements
+  are guardrails, not billing enforcement.
 - Keep Buildkite scope to repository configuration, and check for an existing
   pipeline before any remote registration.
 - Separate any remote-state/bootstrap lifecycle from the lab lifecycle.
@@ -80,9 +89,8 @@ Last updated: 2026-12-13
 ## Next steps
 
 1. Exercise failover, endpoint mobility, large packets, and VXLAN captures.
-2. Add Ansible host bootstrap and review Terraform networking, state, and
-   estimated cost inputs; do not apply billable infrastructure without
-   separate approval.
+2. Verify AWS Free Plan, remaining credits, region offers, and engineer IAM
+   access. Review `make aws-lab-plan` before any operator applies the plan.
 3. Before any remote Buildkite setup, confirm the organization/agent settings
    and check whether an existing pipeline already serves this repository.
    Remote registration remains an administrator action.

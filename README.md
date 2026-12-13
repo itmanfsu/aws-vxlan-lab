@@ -2,8 +2,7 @@
 
 An open-source, single-host lab for exploring a routed leaf-spine fabric with
 FRRouting, Linux VXLAN, and BGP EVPN. The intended implementation combines a
-local Containerlab topology with optional Terraform and Ansible automation for
-an AWS EC2 host.
+local Containerlab topology with Terraform-managed, on-demand AWS hosting.
 
 > **Status: local acceptance checks pass.** The clean Containerlab deployment
 > passes control-plane, forwarding, and isolation checks. Failover and
@@ -30,9 +29,10 @@ flowchart TB
 ```
 
 The local lab has independent router/host containers and virtual Ethernet
-links. The Terraform module provisions one Ubuntu EC2 host; Ansible/bootstrap
-for the remote lab is still future work. That host is a learning environment
-and a single failure domain, not a redundant production fabric.
+links. The AWS Terraform module creates an isolated VPC and one Ubuntu EC2
+host, bootstraps Docker and Containerlab, and enables outbound-only SSM access.
+That host is a learning environment and a single failure domain, not a
+redundant production fabric.
 
 ## Intended features
 
@@ -63,8 +63,9 @@ WSL with its own native Docker Engine works because Containerlab and Docker
 share the same Linux host and network namespaces; Docker Desktop WSL
 integration alone does not provide that namespace access. The Terraform module
 is code-only and has not been applied; any AWS deployment requires
-authentication, an existing VPC/subnet, and separate approval before billable
-resources are created.
+authentication and a Free Plan/credits review. The full lab-sized host and
+storage are not guaranteed to be covered by free allowances. No AWS resources
+are created by CI or by local validation.
 
 ## Start here
 
@@ -80,8 +81,12 @@ resources are created.
    Review the [testing guide](docs/testing.md). Local teardown requires
    `CONFIRM_LAB_DESTROY=1`.
 6. Terraform format/validation is available with `make terraform-check`.
-   The host module has not been applied; never run billable infrastructure
-   changes without a reviewed plan and explicit approval.
+7. For AWS operations, follow [the AWS lab guide](docs/aws-operations.md).
+   Review `make aws-lab-plan` before using the explicitly guarded
+   `make aws-lab-up`; connect through Session Manager, test with
+   `sudo make lab-validate`, and use `make aws-lab-destroy` for full cleanup.
+   The AWS account must remain on the Free plan; never upgrade it to paid to
+   continue the lab.
 
 ## Security, contribution, and license
 

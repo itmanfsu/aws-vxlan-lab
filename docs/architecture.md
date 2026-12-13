@@ -9,9 +9,9 @@ infrastructure code is separate and has not been applied. See
 
 The project is a learning lab, not a production reference design. All routers,
 firewall behavior, and endpoints share one host in the local topology. The
-optional AWS form provisions one EC2 host, so host failure removes the whole
-lab. The Terraform module has not been applied. There is no physical switch
-ASIC, redundant firewall, or initial server multihoming.
+optional AWS form provisions a dedicated VPC and one EC2 host, so host failure
+removes the whole lab. The Terraform module has not been applied. There is no
+physical switch ASIC, redundant firewall, or initial server multihoming.
 
 ## Logical fabric
 
@@ -100,7 +100,9 @@ flowchart LR
   GH[Public GitHub repository] -->|untrusted change| U[Disposable unprivileged validation]
   GH -->|reviewed protected commit| T[Trusted deployment workflow]
   T -->|short-lived OIDC credentials| AWS[AWS control plane]
-  AWS --> EC2[Single EC2 lab host]
+  AWS --> VPC[Dedicated lab VPC]
+  VPC --> EC2[Single EC2 lab host]
+  ENG[Network engineer] -->|SSM, outbound-only| EC2
   EC2 --> CL[Containerlab and network namespaces]
 ```
 
@@ -115,8 +117,9 @@ Buildkite connection and organization settings have not yet been verified.
 
 1. Security baseline, public docs, and repository settings checklist.
 2. Local topology, renderer, static validators, and functional network tests.
-3. Terraform single-host module; no AWS apply or remote-state bootstrap.
-4. Idempotent Ansible host bootstrap and lab lifecycle.
+3. Terraform isolated VPC/host module and first-boot installation; no AWS apply
+   or remote-state bootstrap.
+4. Operator-driven host access, routing validation, and explicit lab lifecycle.
 5. Credentialless Buildkite validation; trusted deployment/destroy remains a
    separate, future workflow.
 6. Explicitly approved AWS deployment, acceptance testing, and release review.

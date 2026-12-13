@@ -15,30 +15,43 @@ variable "name" {
   }
 }
 
-variable "vpc_id" {
-  description = "Existing VPC ID. This module does not create VPC networking."
+variable "vpc_cidr" {
+  description = "CIDR block for the isolated lab VPC."
   type        = string
+  default     = "10.64.0.0/16"
 
   validation {
-    condition     = can(regex("^vpc-[0-9a-f]+$", var.vpc_id))
-    error_message = "vpc_id must be an AWS VPC ID."
+    condition     = can(cidrhost(var.vpc_cidr, 0))
+    error_message = "vpc_cidr must be a valid IPv4 CIDR block."
   }
 }
 
-variable "subnet_id" {
-  description = "Existing subnet ID with outbound access for SSM and package/image downloads."
+variable "subnet_cidr" {
+  description = "Public subnet CIDR inside vpc_cidr; it carries no inbound access rules."
   type        = string
+  default     = "10.64.1.0/24"
 
   validation {
-    condition     = can(regex("^subnet-[0-9a-f]+$", var.subnet_id))
-    error_message = "subnet_id must be an AWS subnet ID."
+    condition     = can(cidrhost(var.subnet_cidr, 0))
+    error_message = "subnet_cidr must be a valid IPv4 CIDR block."
   }
+}
+
+variable "availability_zone" {
+  description = "Optional availability zone for the one lab subnet; null lets AWS select one."
+  type        = string
+  default     = null
 }
 
 variable "instance_type" {
-  description = "EC2 instance type; t4g.large is sized for the local container lab."
+  description = "EC2 instance type; t4g.large is sized for the full local Containerlab topology."
   type        = string
   default     = "t4g.large"
+
+  validation {
+    condition     = can(regex("^t[34](g)?\\.", var.instance_type))
+    error_message = "instance_type must be a T3 or T4g burstable instance type."
+  }
 }
 
 variable "ami_architecture" {
@@ -63,10 +76,15 @@ variable "root_volume_size" {
   }
 }
 
-variable "associate_public_ip_address" {
-  description = "Associate a public IPv4 address. A private subnet must provide NAT or required VPC endpoints when false."
-  type        = bool
-  default     = false
+variable "lab_git_ref" {
+  description = "Git branch, tag, or commit checked out during host bootstrap."
+  type        = string
+  default     = "main"
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9._/-]+$", var.lab_git_ref))
+    error_message = "lab_git_ref may contain only letters, numbers, dots, underscores, slashes, and hyphens."
+  }
 }
 
 variable "tags" {
