@@ -4,8 +4,8 @@ Last updated: 2026-12-13
 
 ## Completed
 
-- Created the public GitHub repository and cloned it locally. All project
-  changes remain uncommitted and have not been pushed.
+- Created the public GitHub repository and published the validated project
+  files to `main` in commit `0dc4305`.
 - Added the initial architecture, security baseline, addressing plan,
   configuration, testing, and contribution documentation.
 - Added the network-data validator, deterministic Containerlab/FRR renderer,
@@ -40,9 +40,9 @@ Last updated: 2026-12-13
 
 ## Not yet verified or implemented
 
-- Push to GitHub, remote Buildkite integration, Ansible host bootstrap, and AWS
-  deployment. No AWS resources have been created and no remote Buildkite
-  pipeline has been modified.
+- Remote Buildkite integration, Ansible host bootstrap, and AWS deployment.
+  No AWS resources have been created and no remote Buildkite pipeline has been
+  modified.
 - Spine/link failover, endpoint mobility, large-packet behavior, and packet
   capture acceptance.
 
@@ -50,7 +50,7 @@ Last updated: 2026-12-13
 
 | Check | Result |
 |---|---|
-| Repository | Public `itmanfsu/aws-vxlan-lab`; initial content exists only in the local worktree |
+| Repository | Public `itmanfsu/aws-vxlan-lab`; validated initial content is published on `main` (`0dc4305`) |
 | Ubuntu WSL | Ubuntu 24.04 with systemd and native Docker Engine 29.1.3 |
 | Containerlab | 0.83.0, using the Ubuntu-native Docker daemon |
 | Docker Desktop | Linux engine remains available independently; unrelated workloads were not altered |
@@ -83,6 +83,6 @@ Last updated: 2026-12-13
 2. Add Ansible host bootstrap and review Terraform networking, state, and
    estimated cost inputs; do not apply billable infrastructure without
    separate approval.
-3. Review the local changes and then push them to the existing GitHub
-   repository when ready. Buildkite remote registration remains an
-   administrator action after checking for an existing pipeline.
+3. Before any remote Buildkite setup, confirm the organization/agent settings
+   and check whether an existing pipeline already serves this repository.
+   Remote registration remains an administrator action.
