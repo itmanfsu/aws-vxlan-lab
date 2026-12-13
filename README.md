@@ -81,12 +81,13 @@ are created by CI or by local validation.
    Review the [testing guide](docs/testing.md). Local teardown requires
    `CONFIRM_LAB_DESTROY=1`.
 6. Terraform format/validation is available with `make terraform-check`.
-7. For AWS operations, follow [the AWS lab guide](docs/aws-operations.md).
-   Review `make aws-lab-plan` before using the explicitly guarded
-   `make aws-lab-up`; connect through Session Manager, test with
-   `sudo make lab-validate`, and use `make aws-lab-destroy` for full cleanup.
-   The AWS account must remain on the Free plan; never upgrade it to paid to
-   continue the lab.
+7. For AWS operations, follow [the AWS lab guide](docs/aws-operations.md) to
+   configure the one-time Buildkite OIDC role and private Terraform state
+   bucket. Then run a `main` Buildkite build with `AWS_LAB_ACTION=deploy`,
+   `start`, `stop`, or `destroy`; each action requires manual approval. Connect
+   through Session Manager and test with `sudo make lab-validate`. The AWS
+   account must remain on the Free plan; never upgrade it to paid to continue
+   the lab.
 
 ## Security, contribution, and license
 

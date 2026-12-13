@@ -1,8 +1,10 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help validate-network test render endpoint-image firewall-image lab-deploy lab-validate lab-status lab-destroy terraform-check aws-lab-plan aws-lab-up aws-lab-connect aws-lab-stop aws-lab-start aws-lab-destroy
+.PHONY: help validate-network test render endpoint-image firewall-image lab-deploy lab-validate lab-status lab-destroy terraform-check aws-lab-state-init aws-lab-connect
 
 PYTHON := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
+AWS_TF_STATE_BUCKET ?= $(TF_STATE_BUCKET)
+AWS_REGION ?= us-east-1
 
 help:
 	@printf '%s\n' \
@@ -18,16 +20,10 @@ help:
 		'  make lab-destroy CONFIRM_LAB_DESTROY=1' \
 		'                         Remove only this local Containerlab topology' \
 		'  make terraform-check   Format and validate Terraform without a backend' \
-		'  make aws-lab-plan      Review the isolated AWS lab plan (no changes)' \
-		'  make aws-lab-up AWS_FREE_PLAN_CONFIRMED=1 CONFIRM_AWS_CREDIT_USE=1' \
-		'                         Create AWS resources after reviewing the plan' \
+		'  Buildkite AWS actions: deploy, start, stop, destroy (AWS_LAB_ACTION)' \
 		'  make aws-lab-connect   Open an SSM shell to the lab host' \
-		'  make aws-lab-stop      Stop the host; its EBS disk remains billable' \
-		'  make aws-lab-start     Start the stopped host' \
-		'  make aws-lab-destroy CONFIRM_AWS_LAB_DESTROY=1' \
-		'                         Destroy Terraform-managed AWS lab resources' \
 		'' \
-		'AWS targets require AWS credentials; no target runs automatically.'
+		'AWS pipeline actions require OIDC, a remote state bucket, and approval.'
 
 validate-network:
 	$(PYTHON) scripts/validate_network.py
@@ -65,26 +61,14 @@ terraform-check:
 	terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
 	terraform -chdir=terraform validate
 
-aws-lab-plan:
-	terraform -chdir=terraform init -input=false -lockfile=readonly
-	terraform -chdir=terraform plan -input=false
+aws-lab-state-init:
+	@test -n "$(AWS_TF_STATE_BUCKET)" || (echo 'Set TF_STATE_BUCKET to the pre-created private S3 state bucket.'; exit 1)
+	terraform -chdir=terraform init -input=false -reconfigure -lockfile=readonly \
+		-backend-config="bucket=$(AWS_TF_STATE_BUCKET)" \
+		-backend-config="key=aws-vxlan-lab/terraform.tfstate" \
+		-backend-config="region=$(AWS_REGION)" \
+		-backend-config="encrypt=true" \
+		-backend-config="use_lockfile=true"
 
-aws-lab-up:
-	@test "$(AWS_FREE_PLAN_CONFIRMED)" = "1" || (echo 'Confirm the account remains on AWS Free Plan with AWS_FREE_PLAN_CONFIRMED=1.'; exit 1)
-	@test "$(CONFIRM_AWS_CREDIT_USE)" = "1" || (echo 'Confirm eligible free credits may be consumed with CONFIRM_AWS_CREDIT_USE=1.'; exit 1)
-	terraform -chdir=terraform apply -input=false
-
-aws-lab-connect:
+aws-lab-connect: aws-lab-state-init
 	aws ssm start-session --target "$$(terraform -chdir=terraform output -raw instance_id)" --region "$$(terraform -chdir=terraform output -raw aws_region)"
-
-aws-lab-stop:
-	aws ec2 stop-instances --instance-ids "$$(terraform -chdir=terraform output -raw instance_id)" --region "$$(terraform -chdir=terraform output -raw aws_region)"
-	aws ec2 wait instance-stopped --instance-ids "$$(terraform -chdir=terraform output -raw instance_id)" --region "$$(terraform -chdir=terraform output -raw aws_region)"
-
-aws-lab-start:
-	aws ec2 start-instances --instance-ids "$$(terraform -chdir=terraform output -raw instance_id)" --region "$$(terraform -chdir=terraform output -raw aws_region)"
-	aws ec2 wait instance-running --instance-ids "$$(terraform -chdir=terraform output -raw instance_id)" --region "$$(terraform -chdir=terraform output -raw aws_region)"
-
-aws-lab-destroy:
-	@test "$(CONFIRM_AWS_LAB_DESTROY)" = "1" || (echo 'Set CONFIRM_AWS_LAB_DESTROY=1 to destroy only the AWS lab tracked in this Terraform state.'; exit 1)
-	terraform -chdir=terraform destroy -input=false

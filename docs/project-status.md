@@ -5,7 +5,8 @@ Last updated: 2026-12-13
 ## Completed
 
 - Created the public GitHub repository and published the validated project
-  files to `main` in commit `0dc4305`.
+  files to `main`; the latest published lifecycle baseline is commit
+  `686018d`.
 - Added the initial architecture, security baseline, addressing plan,
   configuration, testing, and contribution documentation.
 - Added the network-data validator, deterministic Containerlab/FRR renderer,
@@ -31,9 +32,10 @@ Last updated: 2026-12-13
 - The clean deployment reports both PROD/DEV L3 VNIs Up and advertises endpoint
   Type 2 MAC/IP routes from startup. `make lab-deploy` completes the deployment
   and runs `make lab-validate` automatically.
-- Added a Buildkite repository pipeline that runs credentialless Python and
-  Terraform validation only. It does not create/register a remote Buildkite
-  pipeline or deploy to AWS.
+- Added Buildkite AWS lifecycle steps for deploy, start, stop, and destroy,
+  gated on successful validation and manual approval, using OIDC and an
+  external S3 Terraform state backend. The workflow is not yet validated
+  against a live Buildkite pipeline or AWS account.
 - Added Terraform for an isolated VPC and one Ubuntu EC2 host, with Docker and
   Containerlab first-boot installation, SSM-only management, no inbound
   security-group rules, IMDSv2, and encrypted gp3 storage. Added guarded Make
@@ -46,8 +48,9 @@ Last updated: 2026-12-13
 
 ## Not yet verified or implemented
 
-- Remote Buildkite integration and AWS deployment. No AWS resources have been
-  created and no remote Buildkite pipeline has been modified.
+- One-time Buildkite OIDC, trusted agent queue, and remote S3 state setup;
+  lifecycle actions have not been run. No AWS resources have been created and
+  no remote Buildkite pipeline has been modified.
 - Spine/link failover, endpoint mobility, large-packet behavior, and packet
   capture acceptance.
 
@@ -55,7 +58,7 @@ Last updated: 2026-12-13
 
 | Check | Result |
 |---|---|
-| Repository | Public `itmanfsu/aws-vxlan-lab`; validated initial content is published on `main` (`0dc4305`) |
+| Repository | Public `itmanfsu/aws-vxlan-lab`; latest published baseline is on `main` (`686018d`) |
 | Ubuntu WSL | Ubuntu 24.04 with systemd and native Docker Engine 29.1.3 |
 | Containerlab | 0.83.0, using the Ubuntu-native Docker daemon |
 | Docker Desktop | Linux engine remains available independently; unrelated workloads were not altered |
@@ -66,8 +69,8 @@ Last updated: 2026-12-13
 | L2/L3 VNIs | Required VNIs are Up in the intended tenant VRFs after clean startup |
 | Forwarding/isolation | Gateway probes, EVPN Type 2/5 routes, same- and cross-subnet traffic, external access, and DEV isolation pass |
 | Clean deployment | `make lab-deploy`: completed from generated configuration; no manual correction |
-| Terraform | Isolated VPC/host and guarded lifecycle defined; fmt/validate pass; no plan/apply |
-| Buildkite | Repository validation YAML added; remote integration not verified |
+| Terraform | Isolated VPC/host and lifecycle defined; fmt/validate pass; no plan/apply |
+| Buildkite | Validation and conditional AWS lifecycle YAML defined; remote integration not verified |
 | AWS | No resources created; Free Plan/credits eligibility not verified; no remote state |
 
 ## Decisions and safety boundaries
@@ -79,8 +82,8 @@ Last updated: 2026-12-13
 - Stop the instance to pause compute; destroy the Terraform-managed lab to
   remove the retained disk and network resources. Make-target acknowledgements
   are guardrails, not billing enforcement.
-- Keep Buildkite scope to repository configuration, and check for an existing
-  pipeline before any remote registration.
+- Configure and verify the external Buildkite OIDC role, state bucket, trusted
+  queue, and pipeline before running any AWS lifecycle action.
 - Separate any remote-state/bootstrap lifecycle from the lab lifecycle.
 - Treat public-repository CI as untrusted unless trusted Buildkite controls
   outside repository YAML are verified.
@@ -89,8 +92,8 @@ Last updated: 2026-12-13
 ## Next steps
 
 1. Exercise failover, endpoint mobility, large packets, and VXLAN captures.
-2. Verify AWS Free Plan, remaining credits, region offers, and engineer IAM
-   access. Review `make aws-lab-plan` before any operator applies the plan.
-3. Before any remote Buildkite setup, confirm the organization/agent settings
-   and check whether an existing pipeline already serves this repository.
-   Remote registration remains an administrator action.
+2. Verify AWS Free Plan, eligible credits, region offers, and engineer Session
+   Manager permissions.
+3. Configure and verify the one-time Buildkite/AWS prerequisites documented in
+   `docs/aws-operations.md`; run no AWS action until the account and credits
+   have been reviewed.

@@ -5,15 +5,17 @@ Terraform creates one EC2 instance and a dedicated one-subnet VPC. The host
 boots Ubuntu, Docker Engine, Containerlab 0.83.0, and the repository. No AWS
 resources have been created by this project. First boot also creates the
 repository's pinned Python virtual environment for rendering and validation.
+Buildkite can run the lab's deploy, start, stop, and destroy lifecycle from a
+per-build `AWS_LAB_ACTION` variable. The one-time Buildkite OIDC role and
+Terraform state bucket must be configured before those actions can run.
 
 ## Cost boundary
 
 The AWS account must remain on the **Free plan**. The project does not inspect
 your account plan, remaining credits, or billing status, and Terraform cannot
-guarantee that a resource is covered. The `aws-lab-up` Make target requires
-explicit acknowledgement of the Free plan and eligible credit use, but that
-acknowledgement is not a billing control. Do not upgrade to the Paid plan to
-continue a deployment if credits or eligibility are insufficient.
+guarantee that a resource is covered. The pipeline approval is an operational
+check, not a billing control. Do not upgrade to the Paid plan to continue a
+deployment if credits or eligibility are insufficient.
 
 The default `t4g.large` (2 vCPU, 8 GiB RAM) and 40-GiB encrypted gp3 disk are
 selected for the full 11-node lab, not because they are guaranteed free. AWS's
@@ -30,69 +32,102 @@ This design deliberately avoids NAT Gateways and paid VPC interface endpoints.
 The host uses a temporary public IPv4 address for outbound HTTPS to Systems
 Manager, package repositories, GitHub, and container registries. There are no
 inbound security-group rules. Compute, the EBS volume, public IPv4 while
-allocated, and any data transfer can consume credits or incur charges on a
-Paid plan. T-family CPU credit mode is set to `standard` to avoid surplus CPU
-credit charges; sustained high CPU use may therefore be throttled.
+allocated, state-bucket storage/requests, and any data transfer can consume
+credits or incur charges. T-family CPU credit mode is set to `standard` to
+avoid surplus CPU credit charges; sustained high CPU use may therefore be
+throttled.
 
 Stopping the instance stops compute but retains the EBS volume and Terraform
 resources. Destroying the deployment is the cost-off action: it removes the
 instance, its delete-on-termination volume, security group, IAM role/profile,
-subnet, route table, internet gateway, and VPC. Keep the local Terraform state
-until destroy completes; it records exactly which resources belong to this
-lab. The default local state is ignored by Git and must never be committed.
+subnet, route table, internet gateway, and VPC. The remote state bucket and
+state object are managed separately and remain after destroy.
 
-## First deployment
+## One-time Buildkite and AWS setup
 
-Install Terraform, AWS CLI v2, and the Session Manager plugin on the operator
-workstation. Use AWS IAM Identity Center/SSO or another approved short-lived
-credential flow; do not put access keys in the repository. Confirm that the
-account is still on the Free plan and that the credits can cover a full-lab
-session. Then, from Ubuntu/WSL at the repository root:
+These are prerequisites, not lab deployment steps. They require AWS and
+Buildkite administration and must be completed before selecting a lifecycle
+action:
 
-```bash
-aws sso login --profile <your-profile>
-export AWS_PROFILE=<your-profile>
-make aws-lab-plan
-```
+1. Create a private S3 bucket dedicated to this Terraform state, in the chosen
+   region. Enable S3 Block Public Access, default encryption, and versioning.
+   The pipeline uses the object key `aws-vxlan-lab/terraform.tfstate` and
+   S3-native state locking. Do not configure this bucket as a Terraform-managed
+   lab resource: it must survive `destroy` so state history/recovery remains
+   available.
+2. Register the Buildkite OIDC provider `https://agent.buildkite.com` in the
+   AWS account with audience `sts.amazonaws.com`.
+3. Create a dedicated IAM deployment role. Its trust policy must check the
+   issuer/audience, the immutable Buildkite organization and pipeline IDs, and
+   a `sub` restricted to this pipeline's `main` branch and only the
+   `aws-lab-plan`, `aws-lab-apply`, and `aws-lab-start-stop` step keys. Buildkite
+   subjects use the form
+   `organization:ORG_SLUG:pipeline:PIPELINE_SLUG:ref:REF:commit:COMMIT:step:STEP_KEY`;
+   a suitable subject pattern is
+   `organization:ORG_SLUG:pipeline:PIPELINE_SLUG:ref:refs/heads/main:commit:*:step:aws-lab-*`.
+   Do not rely on the subject pattern alone: also require the immutable
+   organization and pipeline ID claims. See the [Buildkite AWS OIDC
+   guide](https://buildkite.com/docs/pipelines/security/oidc/aws.md).
+4. Give the role only the permissions needed for this lab: access to the
+   specified state and `.tflock` objects in the bucket; the Terraform
+   operations for the tagged VPC, EC2 host, security group, instance profile,
+   and SSM role; narrowly scoped `iam:PassRole` for the lab host role; and the
+   SSM/EC2 start-stop commands used by the pipeline. Terraform also needs
+   read-only AWS discovery permissions (for example AMI and resource
+   descriptions). Validate the final policy with IAM policy simulation and a
+   non-production account; do not substitute `AdministratorAccess`.
+5. Configure a dedicated trusted Buildkite agent queue named `aws-lab`. Restrict
+   who can run builds on it and access build logs/artifacts. Public-repository
+   pull requests and untrusted branches must never receive this queue or OIDC
+   role. Protect `main`, review pipeline changes, and restrict who can modify
+   pipeline settings and upload pipeline steps.
+6. Configure these Buildkite pipeline environment variables: `AWS_DEPLOY_ROLE_ARN`
+   (the IAM role ARN), `TF_STATE_BUCKET` (the bucket name), and `AWS_REGION`
+   (the bucket and deployment region, such as `us-east-1`). Keep them in
+   Buildkite settings, not repository files. Verify the pipeline points to this
+   repository's `.buildkite/pipeline.yml`.
 
-Review the plan, region, instance type, root-volume size, public subnet route,
-and security group. No AWS changes occur during planning. To create resources,
-the operator must separately acknowledge the Free-plan/credit boundary:
+Buildkite's OIDC issuer and pipeline YAML conditions are not a substitute for
+the AWS trust policy or a protected queue. Restrict access to the Buildkite
+plan artifact: Terraform plans can contain sensitive values. The workflow
+uploads that exact plan to the build so the approval gate and apply step use
+the reviewed plan rather than silently planning again.
 
-```bash
-AWS_FREE_PLAN_CONFIRMED=1 \
-CONFIRM_AWS_CREDIT_USE=1 \
-make aws-lab-up
-```
+## Run a lifecycle action
 
-The Terraform apply remains interactive; review its final resource summary
-before confirming. The acknowledgement variables only guard the Make target.
-They do not query or enforce account billing limits. Do not run `terraform
-apply` directly unless the account and plan have been checked.
+Start a new Buildkite build for `main` and set `AWS_LAB_ACTION` to exactly one
+of these values:
 
-Once the instance appears in Systems Manager, connect and verify first-boot
-installation is complete. If the marker is absent, inspect the bootstrap log:
+| `AWS_LAB_ACTION` | Pipeline behavior |
+|---|---|
+| `deploy` | Plans creation, waits for approval, applies the saved plan, waits for SSM/bootstrap, deploys the topology, and runs routing acceptance checks. |
+| `start` | Waits for approval, starts the existing host, waits for SSM, deploys the topology, and runs acceptance checks. |
+| `stop` | Waits for approval, destroys only the Containerlab topology on the host, then stops the EC2 instance. EBS, VPC, IAM, and state remain. |
+| `destroy` | Plans Terraform destruction, waits for approval, then applies the saved destroy plan. The state bucket remains. |
 
-```bash
-sudo test -f /var/lib/aws-vxlan-lab-bootstrap.complete
-sudo tail -n 100 /var/log/aws-vxlan-lab-bootstrap.log
-```
+Only validated `main` builds without a pull request can run AWS lifecycle
+steps. Each action waits for successful repository tests and a manual approval;
+deploy/destroy additionally show a Terraform plan before approval. The Buildkite
+agent needs Bash, Python 3, Terraform, AWS CLI, and Buildkite agent OIDC support.
+No long-lived AWS access keys are used by the workflow.
 
-Use the AWS console's Systems Manager **Session Manager** to connect, or from
-the workstation:
+## Connect and test routing
 
-```bash
-make aws-lab-connect
-```
+After `deploy` or `start` succeeds, use the instance ID and region from the
+Buildkite output. An engineer can open the AWS console's Systems Manager
+**Session Manager**, or use AWS CLI v2 and the Session Manager plugin from a
+workstation authenticated through IAM Identity Center/SSO. For the CLI path,
+configure `TF_STATE_BUCKET` and `AWS_REGION` in the local environment, then run
+`make aws-lab-connect` from Ubuntu/WSL. Do not store AWS access keys in the
+repository.
 
 The human engineer needs IAM permission to start a Session Manager shell on
-this lab instance. The EC2 instance role created by Terraform is separate: it
-lets the SSM Agent register with Systems Manager. The CLI route also requires
-AWS CLI v2 and the Session Manager plugin. Session Manager provides a
-browser-based shell without SSH keys, a bastion, or open inbound ports. See
-[Session Manager](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html).
+this lab instance. This is separate from the instance role created by
+Terraform, which lets the SSM Agent register with Systems Manager. No SSH keys,
+bastion, or inbound security-group rules are needed. See [Session
+Manager](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html).
 
-## Deploy and test routing
+From the Session Manager shell, inspect the running topology:
 
 From the Session Manager shell:
 
@@ -124,27 +159,14 @@ sudo docker exec clab-vxlan-HOST-1 ping -c 3 192.168.20.30
 Container names and the executable checks are in `sudo make lab-status` and
 `scripts/validate_lab.py`. Re-run `sudo make lab-validate` after changes.
 
-## Stop, restart, and destroy
+The host's auto-assigned public IPv4 may change after a restart. Reconnect
+through Session Manager; if the host is not yet connected, inspect
+`/var/log/aws-vxlan-lab-bootstrap.log`. Run `sudo make lab-status` and
+`sudo make lab-validate`, or redeploy with `sudo make lab-deploy` if containers
+are no longer running.
 
-To pause compute but retain the disk and VPC:
-
-```bash
-make aws-lab-stop
-make aws-lab-start
-```
-
-The auto-assigned public IPv4 may change after a restart. Reconnect through
-Session Manager; if the host reports not connected yet, check bootstrap logs
-with `sudo tail -n 100 /var/log/aws-vxlan-lab-bootstrap.log`. Check
-`sudo make lab-status`; run `sudo make lab-validate`, or redeploy with
-`sudo make lab-deploy` if the lab containers are no longer running.
-
-To remove all Terraform-managed lab resources and avoid ongoing storage costs:
-
-```bash
-CONFIRM_AWS_LAB_DESTROY=1 make aws-lab-destroy
-```
-
-Terraform destroy is interactive. Review that it targets only this lab before
-confirming. Never delete or lose `terraform/terraform.tfstate` before cleanup.
-No AWS provision, start, stop, or destroy operation is run by CI.
+Run `start` to resume compute and redeploy; run `stop` to pause compute while
+retaining billable disk/network resources. Use `destroy` for full Terraform
+teardown. Keep the S3 state bucket and its versioned state object; the
+destroy action intentionally leaves them in place. The S3 bucket itself may
+incur charges and is not removed by the lab lifecycle.

@@ -1,6 +1,68 @@
 steps:
   - label: ":python: Network validation and tests"
+    key: "validate-python"
     command: "bash .buildkite/scripts/validate-python.sh"
 
   - label: ":terraform: Format and validate"
+    key: "validate-terraform"
     command: "bash .buildkite/scripts/terraform-check.sh"
+
+  - label: ":aws: Plan AWS lab"
+    key: "aws-lab-plan"
+    command: "bash .buildkite/scripts/aws-lab-lifecycle.sh plan"
+    depends_on:
+      - "validate-python"
+      - "validate-terraform"
+    agents:
+      queue: "aws-lab"
+    concurrency: 1
+    concurrency_group: "aws-vxlan-lab"
+    if: |
+      build.branch == "main" &&
+      build.pull_request.id == null &&
+      (build.env("AWS_LAB_ACTION") == "deploy" || build.env("AWS_LAB_ACTION") == "destroy")
+    artifact_paths:
+      - "terraform/aws-vxlan-lab.tfplan"
+
+  - block: ":warning: Approve AWS lab change"
+    key: "aws-lab-approval"
+    prompt: "Review the action and Terraform plan above. Unblock only if this change is expected and Free Plan/credits are acceptable."
+    submit: "Approve this AWS lab action"
+    if: |
+      build.branch == "main" &&
+      build.pull_request.id == null &&
+      (build.env("AWS_LAB_ACTION") == "deploy" ||
+       build.env("AWS_LAB_ACTION") == "destroy" ||
+       build.env("AWS_LAB_ACTION") == "start" ||
+       build.env("AWS_LAB_ACTION") == "stop")
+
+  - label: ":aws: Apply reviewed AWS lab plan"
+    key: "aws-lab-apply"
+    command: "bash .buildkite/scripts/aws-lab-lifecycle.sh apply"
+    agents:
+      queue: "aws-lab"
+    concurrency: 1
+    concurrency_group: "aws-vxlan-lab"
+    depends_on:
+      - "aws-lab-plan"
+      - "aws-lab-approval"
+    if: |
+      build.branch == "main" &&
+      build.pull_request.id == null &&
+      (build.env("AWS_LAB_ACTION") == "deploy" || build.env("AWS_LAB_ACTION") == "destroy")
+
+  - label: ":aws: Start, validate, and stop lab"
+    key: "aws-lab-start-stop"
+    command: "bash .buildkite/scripts/aws-lab-lifecycle.sh control"
+    agents:
+      queue: "aws-lab"
+    depends_on:
+      - "aws-lab-approval"
+      - "validate-python"
+      - "validate-terraform"
+    concurrency: 1
+    concurrency_group: "aws-vxlan-lab"
+    if: |
+      build.branch == "main" &&
+      build.pull_request.id == null &&
+      (build.env("AWS_LAB_ACTION") == "start" || build.env("AWS_LAB_ACTION") == "stop")

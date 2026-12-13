@@ -50,19 +50,24 @@ Compute, retained storage, public IPv4 allocation, and data transfer may
 consume eligible Free plan credits; these resources are not guaranteed free.
 The account owner must verify the active Free plan and remaining credits.
 
-Use `make aws-lab-plan` to review only, `make aws-lab-up` with both documented
-acknowledgements to interactively apply, `make aws-lab-connect` for a Session
-Manager shell, and `make aws-lab-destroy` with its confirmation variable to
-remove Terraform-managed resources. `make aws-lab-stop` pauses compute but
-retains billable storage; destroy is the full teardown. The local Terraform
-state is required for cleanup, ignored by Git, and must never be committed.
-See the [AWS operations guide](aws-operations.md) for access and routing tests.
+Buildkite performs AWS deploy, start, stop, and destroy actions from a
+per-build `AWS_LAB_ACTION` selection. It uses OIDC credentials, an externally
+created private S3 state bucket, successful repository validation, a manual
+approval, and an exact saved Terraform plan for deploy/destroy. The state
+bucket must have versioning and public access blocked; it remains after lab
+destroy. These lifecycle actions have not yet been run against AWS.
+
+The local `make aws-lab-connect` target is for opening a Session Manager shell
+to an existing deployment. It needs AWS CLI/SSO credentials and the same
+`TF_STATE_BUCKET` and `AWS_REGION` values to read remote Terraform outputs.
+See the [AWS operations guide](aws-operations.md) for the one-time setup,
+pipeline steps, access permissions, and routing tests.
 
 `make terraform-check` formats and validates without an AWS plan or apply. The
 module has not been applied; AWS deployment remains an explicit operator
 action. Do not upgrade the AWS account to a paid plan to continue a lab run.
 
-## Buildkite (repository validation only; external integration not verified)
+## Buildkite (AWS lifecycle workflow; external integration not verified)
 
 The configured agent must provide Bash and Python 3.9 or newer or, on Windows,
 Windows PowerShell with WSL and the `Ubuntu-24.04` distribution. Terraform must
@@ -73,22 +78,24 @@ AWS credentials.
 
 | Setting | Required? | Placeholder | Obtain/configure it | Sensitive / commit-safe | Consumer |
 |---|---|---|---|---|---|
-| Organization slug | CI integration | `<organization>` | Buildkite administrator | No / placeholder only | Pipeline integration |
-| Pipeline slug | CI integration | `<pipeline>` | Buildkite administrator | No / placeholder only | Pipeline integration |
-| Agent token | Agent registration | Managed by Buildkite | Create/revoke through Buildkite agent controls | Secret / never commit or print | Agent process |
-| Deployment queue | Trusted deployment | `<trusted-deploy-queue>` | Configure outside repository YAML | No / environment-specific | Protected deployment jobs |
-| OIDC issuer/audience/claims | Trusted AWS federation | Verify against current Buildkite docs | Buildkite/AWS administrators | Configuration, not a bearer secret; don't invent claims | STS trust policy |
+| AWS deployment role ARN | AWS lifecycle | `<role-arn>` | Buildkite environment variables; role trusts only this pipeline's protected `main` lifecycle steps | Not a secret / do not commit environment-specific value | AWS OIDC credentials |
+| Terraform state bucket | AWS lifecycle | `<private-bucket>` | Create separately with versioning, encryption, and Block Public Access | Not a secret / do not commit environment-specific value | Terraform S3 backend |
+| AWS region | AWS lifecycle | `us-east-1` | Set in Buildkite variables; must match state bucket region | Not a secret / do not commit environment-specific value | Terraform and AWS CLI |
+| OIDC issuer/audience/claims | AWS federation | `https://agent.buildkite.com`, `sts.amazonaws.com` | Configure provider/trust with immutable organization and pipeline IDs and the main-branch step subject | Configuration, not a bearer secret | STS trust policy |
+| Agent queue | AWS lifecycle | `aws-lab` | Create as a trusted Buildkite queue, inaccessible to untrusted PRs | Environment-specific | AWS lifecycle steps |
+| `AWS_LAB_ACTION` | Per build | `deploy`, `start`, `stop`, `destroy` | Set on the Buildkite build for `main` | Not a secret | Conditional pipeline steps |
 
-The committed pipeline invokes Bash launchers that run directly on Linux or
-delegate to PowerShell on Windows. It runs Python tests, renders the local
-config, and formats and validates Terraform without an AWS plan or apply. It
-does not configure a Buildkite service or create a remote pipeline. Do not configure an external PR
-to run on a privileged queue. Verify repository visibility, PR approval
-requirements, agent isolation, pipeline upload permissions, artifact access,
-and Buildkite log visibility before enabling trusted deployment.
+The pipeline runs repository tests and Terraform validation first. On protected
+`main` builds only, it offers the AWS lifecycle steps using short-lived OIDC
+credentials and a dedicated trusted queue. Deploy/destroy plans are uploaded
+as restricted build artifacts, reviewed, and applied only after a manual
+approval. The repository YAML is not itself a security boundary: configure the
+AWS trust policy, queue access, artifact/log visibility, pipeline upload
+permissions, main protection, and PR rules outside the repository. See the
+[AWS operations guide](aws-operations.md).
 
 ## Example files
 
 `.env.example` contains only non-secret local defaults. It is not a source of
-AWS credentials. Backend and Terraform variable examples will be added only
-with the relevant implementation and will use unmistakable placeholders.
+AWS credentials. Keep AWS role and state configuration in Buildkite settings
+or uncommitted local environment variables.
