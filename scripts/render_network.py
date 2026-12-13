@@ -441,6 +441,11 @@ def _render_template(name: str, **context: Any) -> str:
     return environment.get_template(name).render(**context)
 
 
+def _write_text(path: Path, content: str) -> None:
+    with path.open("w", encoding="utf-8", newline="\n") as output_file:
+        output_file.write(content)
+
+
 def render_lab(data: dict[str, Any], output_dir: Path) -> Path:
     model = build_model(data)
     output_dir = output_dir.resolve()
@@ -450,32 +455,27 @@ def render_lab(data: dict[str, Any], output_dir: Path) -> Path:
     for node in model["nodes"]:
         node_dir = output_dir / node["name"]
         node_dir.mkdir(parents=True, exist_ok=True)
-        (node_dir / "init.sh").write_text(
+        _write_text(
+            node_dir / "init.sh",
             _render_template("node-init.sh.j2", commands=node["commands"]),
-            encoding="utf-8",
-            newline="\n",
         )
         if node["role"] in {"spine", "leaf", "border", "firewall"}:
-            (node_dir / "frr.conf").write_text(
+            _write_text(
+                node_dir / "frr.conf",
                 _render_template("frr.conf.j2", node=node, fabric=model["fabric"]),
-                encoding="utf-8",
-                newline="\n",
             )
-            (node_dir / "vtysh.conf").write_text(
+            _write_text(
+                node_dir / "vtysh.conf",
                 "service integrated-vtysh-config\n",
-                encoding="utf-8",
-                newline="\n",
             )
-            (node_dir / "daemons").write_text(
+            _write_text(
+                node_dir / "daemons",
                 "zebra=yes\nbgpd=yes\nospfd=yes\nstaticd=yes\n",
-                encoding="utf-8",
-                newline="\n",
             )
             if node["role"] == "firewall":
-                (node_dir / "nftables.conf").write_text(
+                _write_text(
+                    node_dir / "nftables.conf",
                     _render_template("firewall.nft.j2", border=model["border"]),
-                    encoding="utf-8",
-                    newline="\n",
                 )
             binds = [
                 f"{(node_dir / 'frr.conf').as_posix()}:/etc/frr/frr.conf:ro",
@@ -504,10 +504,9 @@ def render_lab(data: dict[str, Any], output_dir: Path) -> Path:
         "topology": {"nodes": topology_nodes, "links": model["links"]},
     }
     topology_path = output_dir / "topology.clab.yml"
-    topology_path.write_text(
+    _write_text(
+        topology_path,
         yaml.safe_dump(topology, sort_keys=False, allow_unicode=False),
-        encoding="utf-8",
-        newline="\n",
     )
     return topology_path
 

@@ -55,10 +55,10 @@ be committed.
 
 ## Buildkite (repository validation only; external integration not verified)
 
-The configured agent must provide Bash and Python 3 or, on Windows, Windows
-PowerShell with WSL and the `Ubuntu-24.04` distribution. Terraform must be on
-`PATH` for Linux agents and available to PowerShell on Windows agents. Agents
-need network access to the Python package index and Terraform provider
+The configured agent must provide Bash and Python 3.9 or newer or, on Windows,
+Windows PowerShell with WSL and the `Ubuntu-24.04` distribution. Terraform must
+be on `PATH` for Linux agents and available to PowerShell on Windows agents.
+Agents need network access to the Python package index and Terraform provider
 registry. The repository scripts do not require GNU Make, Docker access, or
 AWS credentials.
 
